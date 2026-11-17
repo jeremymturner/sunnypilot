@@ -17,7 +17,7 @@ DISTRACTED_SECONDS_TO_RED = dm_settings._VISION_POLICY_ALERT_3_TIMEOUT + 1
 INVISIBLE_SECONDS_TO_ORANGE = dm_settings._WHEELTOUCH_POLICY_ALERT_2_TIMEOUT + 1
 INVISIBLE_SECONDS_TO_RED = dm_settings._WHEELTOUCH_POLICY_ALERT_3_TIMEOUT + 1
 
-def make_msg(face_detected, distracted=False, model_uncertain=False):
+def make_msg(face_detected, distracted=False, model_uncertain=False, phone=False):
   ds = log.DriverStateV2.new_message()
   ds.leftDriverData.faceOrientation = [0., 0., 0.]
   ds.leftDriverData.facePosition = [0., 0.]
@@ -29,7 +29,7 @@ def make_msg(face_detected, distracted=False, model_uncertain=False):
   ds.leftDriverData.faceOrientationStd = [1.*model_uncertain, 1.*model_uncertain, 1.*model_uncertain]
   ds.leftDriverData.facePositionStd = [1.*model_uncertain, 1.*model_uncertain]
   # TODO: test both separately when e2e is used
-  ds.leftDriverData.phoneProb = 0.
+  ds.leftDriverData.phoneProb = 1. * phone
   ds.leftDriverData.sleepProb = 0.
   return ds
 
@@ -41,6 +41,7 @@ msg_DISTRACTED = make_msg(True, distracted=True)
 msg_ATTENTIVE_UNCERTAIN = make_msg(True, model_uncertain=True)
 msg_DISTRACTED_UNCERTAIN = make_msg(True, distracted=True, model_uncertain=True)
 msg_DISTRACTED_BUT_SOMEHOW_UNCERTAIN = make_msg(True, distracted=True, model_uncertain=dm_settings._HI_STD_THRESHOLD*1.5)
+msg_PHONE_ONLY = make_msg(True, phone=True)
 
 # driver interaction with car
 car_interaction_DETECTED = True
@@ -76,6 +77,14 @@ class TestMonitoring(OpenpilotTestCase):
     alert_lvls, d_status = self._run_seq(always_attentive, always_false, always_true, always_false)
     assert all(a == 0 for a in alert_lvls)
     assert d_status.active_policy == log.DriverMonitoringState.MonitoringPolicy.vision
+
+  # engaged, attentive face but phone detector fires the whole time (e.g. holding a drink)
+  def test_phone_detection_disabled(self):
+    always_phone = [msg_PHONE_ONLY] * int(TEST_TIMESPAN / DT_DMON)
+    alert_lvls, d_status = self._run_seq(always_phone, always_false, always_true, always_false)
+    assert not d_status.settings._PHONE_DETECTION_ENABLED
+    assert all(a == 0 for a in alert_lvls)
+    assert not d_status.distracted_types['phone']
 
   # engaged, driver is distracted and does nothing
   def test_fully_distracted_driver(self):

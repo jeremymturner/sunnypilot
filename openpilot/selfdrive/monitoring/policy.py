@@ -54,6 +54,11 @@ class DRIVER_MONITOR_SETTINGS:
     self._BLINK_THRESHOLD = 0.865
     self._PHONE_THRESH = 0.5
     self._SLEEP_THRESH = 0.5
+    # Local fork change: phone detection produces frequent false positives on
+    # hand-held objects (e.g. a drink). The model still computes phoneProb and it
+    # is still logged in driverStateV2, but it no longer counts as distraction.
+    # Head pose and eye closure checks are unchanged.
+    self._PHONE_DETECTION_ENABLED = False
     self._POSE_PITCH_THRESHOLD = 0.3133
     self._POSE_PITCH_THRESHOLD_SLACK = 0.3237
     self._POSE_PITCH_THRESHOLD_STRICT = self._POSE_PITCH_THRESHOLD
@@ -282,7 +287,7 @@ class DriverMonitoring:
 
     self.distracted_types['pose'] = bool((pitch_error > pitch_threshold) or (yaw_error > yaw_threshold))
     self.distracted_types['eye'] = bool((self.blink.left + self.blink.right)*0.5 > self.settings._BLINK_THRESHOLD)
-    self.distracted_types['phone'] = bool(self.phone_prob > self.settings._PHONE_THRESH)
+    self.distracted_types['phone'] = self.settings._PHONE_DETECTION_ENABLED and bool(self.phone_prob > self.settings._PHONE_THRESH)
     self.distracted_types['sleep'] = bool(self.sleep_prob > self.settings._SLEEP_THRESH)
 
   def _update_states(self, driver_state, cal_rpy, car_speed, op_engaged, lowspeed, demo_mode=False, steering_angle_deg=0.):
